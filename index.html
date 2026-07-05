@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Group Security Bot — Panel</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void: #0d0b1a;
+    --surface: #171325;
+    --surface-alt: #1f1a33;
+    --line: #322b4d;
+    --text: #e8e6f0;
+    --muted: #8b84a8;
+    --blue: #4f7cff;
+    --blue-dim: #2f4b9e;
+    --red: #ff3860;
+    --violet: #b06bff;
+    --amber: #ffb020;
+    --mono: 'JetBrains Mono', 'Courier New', monospace;
+    --display: 'Space Grotesk', system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--void);
+    color: var(--text);
+    font-family: var(--mono);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    padding-bottom: 84px;
+    min-height: 100vh;
+    background-image:
+      radial-gradient(circle at 15% 0%, rgba(79,124,255,0.10), transparent 40%),
+      radial-gradient(circle at 85% 10%, rgba(176,107,255,0.08), transparent 35%);
+  }
+
+  /* ---------- Terminal title bar (signature element) ---------- */
+  .terminal-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    overflow: hidden;
+  }
+  .term-dots { display: flex; gap: 6px; flex-shrink: 0; }
+  .term-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .term-dot.r { background: var(--red); }
+  .term-dot.y { background: var(--amber); }
+  .term-dot.g { background: #35d07f; }
+  .term-path {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .term-path b { color: var(--blue); font-weight: 600; }
+  .term-clock {
+    font-size: 11px;
+    color: #35d07f;
+    flex-shrink: 0;
+  }
+  .cursor-blink {
+    display: inline-block;
+    width: 7px;
+    height: 13px;
+    background: var(--blue);
+    margin-left: 2px;
+    animation: blink 1s steps(1) infinite;
+    vertical-align: middle;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* Faint matrix rain canvas, only behind top section */
+  #matrix {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 180px;
+    opacity: 0.10;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .content-wrap { position: relative; z-index: 1; padding: 18px 16px 0; }
+
+  /* ---------- Header ---------- */
+  .brand-eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: var(--violet);
+    text-transform: uppercase;
+    margin: 0 0 4px;
+  }
+  .brand-title {
+    font-family: var(--display);
+    font-size: 26px;
+    font-weight: 700;
+    margin: 0;
+    line-height: 1.15;
+    background: linear-gradient(90deg, #ffffff, #b8c3ff);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .brand-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin: 4px 0 0;
+  }
+
+  /* ---------- Tabs (top-level) ---------- */
+  .tabs {
+    display: flex;
+    gap: 8px;
+    margin: 18px 0 16px;
+  }
+  .tab-btn {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 10px 8px;
+    border-radius: 8px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .tab-btn.active {
+    color: #fff;
+    background: linear-gradient(135deg, var(--blue-dim), var(--blue));
+    border-color: var(--blue);
+  }
+
+  /* ---------- Panels ---------- */
+  .panel { display: none; }
+  .panel.active { display: block; animation: fadeIn 0.2s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  .section-title {
+    font-family: var(--display);
+    font-size: 14px;
+    font-weight: 600;
+    color: #fff;
+    margin: 22px 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .section-title::before {
+    content: "";
+    width: 3px;
+    height: 14px;
+    background: var(--blue);
+    display: inline-block;
+    border-radius: 2px;
+  }
+
+  /* ---------- Real HTML table ---------- */
+  .table-wrap {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  thead th {
+    background: var(--surface-alt);
+    color: var(--muted);
+    text-transform: uppercase;
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    font-weight: 600;
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  tbody td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+    color: var(--text);
+    vertical-align: top;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:nth-child(even) { background: rgba(255,255,255,0.015); }
+  td.cmd { color: var(--blue); font-weight: 600; white-space: nowrap; }
+  td.status-ok { color: #35d07f; font-weight: 600; }
+
+  /* ---------- Checklist ---------- */
+  .checklist { list-style: none; margin: 14px 0; padding: 0; }
+  .checklist li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13.5px;
+    padding: 6px 0;
+  }
+  .chk {
+    width: 18px; height: 18px;
+    flex-shrink: 0;
+    border-radius: 4px;
+    background: #35d07f;
+    color: #0d0b1a;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ---------- Quoted callout ---------- */
+  .quote {
+    border-left: 3px solid var(--blue);
+    background: rgba(79,124,255,0.08);
+    padding: 12px 14px;
+    border-radius: 0 8px 8px 0;
+    font-size: 13px;
+    color: #cdd3f2;
+    margin: 14px 0;
+    line-height: 1.5;
+  }
+  .quote.danger { border-left-color: var(--red); background: rgba(255,56,96,0.08); color: #ffcdd6; }
+  .quote.violet { border-left-color: var(--violet); background: rgba(176,107,255,0.08); color: #e6d6ff; }
+
+  /* ---------- Expandable section ---------- */
+  .expandable {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    margin: 14px 0;
+    background: var(--surface);
+  }
+  .expandable summary-btn {
+    display: block;
+  }
+  .exp-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .exp-head span.title { font-weight: 600; font-size: 13.5px; color: #fff; }
+  .chevron {
+    width: 10px; height: 10px;
+    border-right: 2px solid var(--muted);
+    border-bottom: 2px solid var(--muted);
+    transform: rotate(45deg);
+    transition: transform 0.2s ease;
+  }
+  .expandable.open .chevron { transform: rotate(-135deg); }
+  .exp-body {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.25s ease;
+    padding: 0 14px;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+  .expandable.open .exp-body { padding-bottom: 14px; }
+
+  /* ---------- Sub-tabs inside Command panel ---------- */
+  .subtabs { display: flex; gap: 6px; margin: 4px 0 4px; flex-wrap: wrap; }
+  .subtab-btn {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 7px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .subtab-btn.active {
+    color: #0d0b1a;
+    background: var(--amber);
+    border-color: var(--amber);
+  }
+  .subpanel { display: none; }
+  .subpanel.active { display: block; }
+
+  /* ---------- Sticky action bar ---------- */
+  .action-bar {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    display: flex;
+    gap: 10px;
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+    background: rgba(13,11,26,0.92);
+    backdrop-filter: blur(8px);
+    border-top: 1px solid var(--line);
+    z-index: 30;
+  }
+  .action-btn {
+    flex: 1;
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 13.5px;
+    padding: 13px 10px;
+    border-radius: 10px;
+    border: none;
+    cursor: pointer;
+  }
+  .action-btn.primary { background: linear-gradient(135deg, var(--blue-dim), var(--blue)); color: #fff; }
+  .action-btn.ghost { background: var(--surface); color: var(--text); border: 1px solid var(--line); }
+  .action-btn.danger { background: var(--red); color: #fff; }
+
+  ::selection { background: var(--blue); color: #fff; }
+</style>
+</head>
+<body>
+
+  <div class="terminal-bar">
+    <div class="term-dots">
+      <span class="term-dot r"></span>
+      <span class="term-dot y"></span>
+      <span class="term-dot g"></span>
+    </div>
+    <div class="term-path"><b>razzxx</b>@security-bot:~$<span class="cursor-blink"></span></div>
+    <div class="term-clock" id="clock">00:00:00</div>
+  </div>
+
+  <canvas id="matrix"></canvas>
+
+  <div class="content-wrap">
+
+    <!-- ============ TAB NAV ============ -->
+    <div class="tabs">
+      <div class="tab-btn active" data-tab="info">Info Bot</div>
+      <div class="tab-btn" data-tab="commands">Menu Perintah</div>
+    </div>
+
+    <!-- ============ PANEL: INFO ============ -->
+    <div class="panel active" id="panel-info">
+      <p class="brand-eyebrow">Group Security Bot</p>
+      <h1 class="brand-title">Bot Keamanan Grup</h1>
+      <p class="brand-sub">CREATED : RazZxx</p>
+
+      <div class="section-title">Status Sistem</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Info</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>System</td><td class="status-ok">Security Ready</td></tr>
+            <tr><td>Protection</td><td class="status-ok">Anti-Spam &amp; Flood</td></tr>
+            <tr><td>Engine</td><td class="status-ok">Multi-Layer Guard</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <ul class="checklist">
+        <li><span class="chk">✓</span> System : Security Ready</li>
+        <li><span class="chk">✓</span> Protection : Anti-Spam &amp; Anti-Flood</li>
+        <li><span class="chk">✓</span> Engine : Multi-Layer Guard</li>
+        <li><span class="chk">✓</span> Captcha : Aktif</li>
+      </ul>
+
+      <div class="quote">
+        Bot ini otomatis mengawasi grup dari spam, flood, dan member mencurigakan.
+        Semua command admin bisa diakses lewat tab <b>Menu Perintah</b> di atas.
+      </div>
+
+      <div class="expandable" id="exp-tentang">
+        <div class="exp-head" onclick="toggleExpand('exp-tentang')">
+          <span class="title">Tentang Bot Ini</span>
+          <span class="chevron"></span>
+        </div>
+        <div class="exp-body">
+          Bot ini dibuat untuk membantu admin menjaga grup tetap aman dari spam,
+          member mencurigakan, dan flood pesan tanpa perlu pantau manual 24 jam.
+          <br><br>
+          <b style="color:#fff;">Fokus utama</b>
+          <ul class="checklist" style="margin-top:8px;">
+            <li><span class="chk">✓</span> Mendeteksi spam &amp; flood otomatis</li>
+            <li><span class="chk">✓</span> Verifikasi member baru pakai captcha</li>
+            <li><span class="chk">✓</span> Auto-kick member gagal verifikasi</li>
+            <li><span class="chk">✓</span> Sistem warn &amp; ban terintegrasi</li>
+            <li><span class="chk">✓</span> Kontrol penuh untuk admin grup</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ PANEL: COMMANDS ============ -->
+    <div class="panel" id="panel-commands">
+      <p class="brand-eyebrow">Menu Perintah Bot</p>
+      <h1 class="brand-title">Command Reference</h1>
+
+      <div class="quote violet">
+        Bot Security Group untuk melindungi grup kamu dari spam, flood, dan member
+        mencurigakan secara otomatis. Command hanya bisa dipakai oleh admin grup.
+      </div>
+
+      <div class="section-title">Status Proteksi</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Fitur</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>Anti-Spam</td><td class="status-ok">Aktif</td></tr>
+            <tr><td>Anti-Flood</td><td class="status-ok">Aktif</td></tr>
+            <tr><td>Captcha Member</td><td class="status-ok">Aktif</td></tr>
+            <tr><td>Auto-Kick</td><td class="status-ok">Aktif</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="section-title">Daftar Command</div>
+      <div class="subtabs">
+        <div class="subtab-btn active" data-sub="admin">👮 Admin</div>
+        <div class="subtab-btn" data-sub="utility">🧰 Utility</div>
+        <div class="subtab-btn" data-sub="owner">👑 Owner</div>
+      </div>
+
+      <div class="subpanel active" id="sub-admin">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Command</th><th>Deskripsi</th></tr></thead>
+            <tbody>
+              <tr><td class="cmd">/kick</td><td>Kick member (reply)</td></tr>
+              <tr><td class="cmd">/ban</td><td>Ban member (reply)</td></tr>
+              <tr><td class="cmd">/unban</td><td>Unban via user id</td></tr>
+              <tr><td class="cmd">/mute</td><td>Mute member (reply)</td></tr>
+              <tr><td class="cmd">/unmute</td><td>Unmute member (reply)</td></tr>
+              <tr><td class="cmd">/warn</td><td>Warn member (reply)</td></tr>
+              <tr><td class="cmd">/unwarn</td><td>Hapus warn (reply)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="subpanel" id="sub-utility">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Command</th><th>Fungsi</th></tr></thead>
+            <tbody>
+              <tr><td class="cmd">/rules</td><td>Tampilkan aturan grup</td></tr>
+              <tr><td class="cmd">/id</td><td>Cek ID user / grup</td></tr>
+              <tr><td class="cmd">/status</td><td>Status proteksi grup</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="subpanel" id="sub-owner">
+        <div class="quote danger">Khusus owner bot — tidak bisa diakses admin grup biasa.</div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Command</th><th>Deskripsi</th></tr></thead>
+            <tbody>
+              <tr><td class="cmd">/owner</td><td>Buka menu owner</td></tr>
+              <tr><td class="cmd">/broadcast</td><td>Kirim pesan ke semua grup</td></tr>
+              <tr><td class="cmd">/stats</td><td>Jumlah grup terdaftar</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="action-bar">
+    <button class="action-btn ghost" id="btn-secondary" onclick="goBack()">⬅ Kembali</button>
+    <button class="action-btn danger" onclick="closeApp()">❌ Tutup</button>
+  </div>
+
+<script>
+  // ---------- Telegram WebApp init ----------
+  const tg = window.Telegram ? window.Telegram.WebApp : null;
+  if (tg) {
+    tg.ready();
+    tg.expand();
+    try { tg.setBackgroundColor('#0d0b1a'); } catch(e) {}
+    try { tg.setHeaderColor('#171325'); } catch(e) {}
+  }
+
+  function closeApp() {
+    if (tg) tg.close();
+    else window.close();
+  }
+
+  // ---------- Top-level tabs ----------
+  const tabBtns = document.querySelectorAll('.tab-btn');
+  const panels = { info: document.getElementById('panel-info'), commands: document.getElementById('panel-commands') };
+  const secondaryBtn = document.getElementById('btn-secondary');
+
+  function activateTab(name) {
+    tabBtns.forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+    Object.entries(panels).forEach(([k, el]) => el.classList.toggle('active', k === name));
+    secondaryBtn.textContent = name === 'info' ? '📋 Menu Perintah' : '⬅ Kembali';
+    secondaryBtn.dataset.mode = name;
+  }
+  tabBtns.forEach(b => b.addEventListener('click', () => activateTab(b.dataset.tab)));
+
+  function goBack() {
+    const mode = secondaryBtn.dataset.mode || 'info';
+    activateTab(mode === 'info' ? 'commands' : 'info');
+  }
+  secondaryBtn.dataset.mode = 'info';
+
+  // ---------- Sub-tabs (command categories) ----------
+  const subBtns = document.querySelectorAll('.subtab-btn');
+  const subPanels = {
+    admin: document.getElementById('sub-admin'),
+    utility: document.getElementById('sub-utility'),
+    owner: document.getElementById('sub-owner'),
+  };
+  subBtns.forEach(b => b.addEventListener('click', () => {
+    subBtns.forEach(x => x.classList.toggle('active', x === b));
+    Object.entries(subPanels).forEach(([k, el]) => el.classList.toggle('active', k === b.dataset.sub));
+  }));
+
+  // ---------- Expandable ----------
+  function toggleExpand(id) {
+    const el = document.getElementById(id);
+    const body = el.querySelector('.exp-body');
+    const isOpen = el.classList.toggle('open');
+    body.style.maxHeight = isOpen ? body.scrollHeight + 'px' : '0px';
+  }
+  // Open "Tentang Bot Ini" by default like the reference screenshot
+  toggleExpand('exp-tentang');
+
+  // ---------- Live clock ----------
+  function tick() {
+    const d = new Date();
+    const p = n => String(n).padStart(2, '0');
+    document.getElementById('clock').textContent = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  }
+  tick();
+  setInterval(tick, 1000);
+
+  // ---------- Faint matrix rain (behind header only) ----------
+  (function matrixRain() {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const canvas = document.getElementById('matrix');
+    const ctx = canvas.getContext('2d');
+    let w, h, cols, drops;
+
+    function resize() {
+      w = canvas.width = canvas.offsetWidth;
+      h = canvas.height = 180;
+      cols = Math.floor(w / 16);
+      drops = new Array(cols).fill(0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    if (reduceMotion) return; // respect reduced motion, leave canvas blank
+
+    const chars = 'アカサタナ01ｸﾞﾚ$#RAZZXX'.split('');
+    function draw() {
+      ctx.fillStyle = 'rgba(13,11,26,0.15)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#4f7cff';
+      ctx.font = '13px monospace';
+      drops.forEach((y, i) => {
+        const char = chars[Math.floor(Math.random() * chars.length)];
+        ctx.fillText(char, i * 16, y);
+        if (y > h && Math.random() > 0.975) drops[i] = 0;
+        else drops[i] = y + 16;
+      });
+      requestAnimationFrame(draw);
+    }
+    draw();
+  })();
+</script>
+
+</body>
+</html>
